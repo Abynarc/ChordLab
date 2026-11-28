@@ -22,3 +22,16 @@
 4. Выключи **Preview**, чтобы услышать перенесённый регион.
 
 В 1.0.1 новые экземпляры начинают с Velocity 120. Ползунок сразу меняет текущий паттерн.
+
+## Сборка из исходников
+
+Понадобятся macOS, Xcode с инструментами командной строки и CMake 3.22 или новее.
+
+```sh
+git clone --recurse-submodules https://github.com/Abynarc/ChordLab.git
+cd ChordLab
+cmake --preset arm64-release
+cmake --build --preset arm64-release
+```
+
+Готовый компонент находится в `build/arm64-release/ChordLab_artefacts/Release/AU/ChordLab.component`. JUCE 8.0.12 подключается как подмодуль на закреплённом коммите.

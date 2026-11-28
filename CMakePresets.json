@@ -1,0 +1,42 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 22,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "arm64-debug",
+      "displayName": "Apple Silicon Debug",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/arm64-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "11.0"
+      }
+    },
+    {
+      "name": "arm64-release",
+      "inherits": "arm64-debug",
+      "displayName": "Apple Silicon Release",
+      "binaryDir": "${sourceDir}/build/arm64-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "arm64-debug",
+      "configurePreset": "arm64-debug",
+      "jobs": 4
+    },
+    {
+      "name": "arm64-release",
+      "configurePreset": "arm64-release",
+      "jobs": 4
+    }
+  ]
+}
