@@ -24,9 +24,6 @@ GenerationResult generateProgression (const GenerationSettings& settings, std::u
     document.chords.reserve (maxChordEvents);
     const auto choices = availableTriads (settings);
     if (choices.empty()) { result.error = "This scale has no supported triads."; return result; }
-    constexpr int major[][8] = {{0,4,5,3,0,3,1,4}, {0,5,3,4,0,2,3,3}, {0,3,1,4,0,5,3,4}};
-    constexpr int minor[][8] = {{0,5,2,6,0,3,5,6}, {0,3,5,4,0,5,3,4}, {0,2,6,5,0,6,3,5}};
-    const bool standard = settings.scale == Scale::major || settings.scale == Scale::naturalMinor;
     const bool preserveLocks = previous && previous->generatedSettings.key == settings.key
         && previous->generatedSettings.scale == settings.scale
         && scaleMask (previous->generatedSettings) == scaleMask (settings);
@@ -38,45 +35,50 @@ GenerationResult generateProgression (const GenerationSettings& settings, std::u
         while (value < threshold) value = random();
         return static_cast<int> (value % bound);
     };
-    const auto family = choose (3);
-    const auto& degrees = settings.scale == Scale::major ? major[family] : minor[family];
-    std::size_t last = choices.size();
-    std::size_t repetitions = 0;
+    auto last = choices.end();
     Tick cursor = 0;
     std::size_t step = 0;
     while (cursor < document.totalTicks)
     {
         if (step == maxChordEvents) { result.error = "The rhythm exceeds the event limit."; return result; }
         const auto slot = std::min (rhythm.durations[step % rhythm.durations.size()], document.totalTicks - cursor);
-        const bool end = cursor + slot == document.totalTicks || step % 8 == 7;
-        const bool beginning = step % 8 == 0;
-        std::size_t index = static_cast<std::size_t> (choose (choices.size()));
+        const bool beginning = step == 0;
+        const bool ending = cursor + slot == document.totalTicks;
+        auto selected = choices.begin() + choose (choices.size());
         if (settings.mode != GenerationMode::random)
         {
-            if (beginning) index = 0;
-            else if (standard) index = static_cast<std::size_t> (degrees[end ? 7 : step % 8]);
-            else if (end)
+            // Give each possible chord a chance, with harmonic preferences
+            // for the opening, interior and closing positions of the loop.
+            const auto weight = [&] (auto choice)
             {
-                const auto dominant = std::find_if (choices.begin(), choices.end(), [&settings] (const Triad& triad)
-                {
-                    return triad.chord.rootPitchClass == (settings.key + 7) % 12;
-                });
-                index = dominant == choices.end() ? 0 : static_cast<std::size_t> (dominant - choices.begin());
+                if (choice == last && choices.size() > 1) return 0;
+                const int degree = (choice->chord.rootPitchClass - settings.key + 12) % 12;
+                const int tonic = beginning ? 12 : (ending ? 4 : 1);
+                const int dominant = ending ? 8 : 2;
+                const int colour = degree == 2 || degree == 3 || degree == 5
+                                || degree == 8 || degree == 9 || degree == 10 ? 2 : 0;
+                const int preference = degree == 0 ? tonic : (degree == 7 ? dominant : colour);
+                const int stable = choice->chord.quality == ChordQuality::major
+                                || choice->chord.quality == ChordQuality::minor ? 2 : 0;
+                const int base = settings.mode == GenerationMode::hybrid ? 5 : 1;
+                return base + preference + stable;
+            };
+            int total = 0;
+            for (auto choice = choices.begin(); choice != choices.end(); ++choice) total += weight (choice);
+            int roll = choose (static_cast<std::uint64_t> (total));
+            for (auto choice = choices.begin(); choice != choices.end(); ++choice)
+            {
+                roll -= weight (choice);
+                if (roll < 0) { selected = choice; break; }
             }
-            if (settings.mode == GenerationMode::hybrid && !beginning && !end && choose (4) == 0)
-                index = static_cast<std::size_t> (choose (choices.size()));
-            if (!beginning && index == last && repetitions >= 2 && choices.size() > 1)
-                index = (index + 1 + static_cast<std::size_t> (choose (choices.size() - 1))) % choices.size();
         }
-        repetitions = index == last ? repetitions + 1 : 1;
-        last = index;
 
         ChordEvent event;
         event.startTick = cursor;
         event.slotTicks = slot;
         event.soundingTicks = std::max<Tick> (1, (slot * settings.gatePermille + 500) / 1000);
-        event.chord = choices[index].chord;
-        event.notes = choices[index].notes;
+        event.chord = selected->chord;
+        event.notes = selected->notes;
         event.velocity = settings.velocity;
         if (preserveLocks)
         {
@@ -88,6 +90,11 @@ GenerationResult generateProgression (const GenerationSettings& settings, std::u
             });
             if (locked != previous->chords.end()) event = *locked;
         }
+        last = std::find_if (choices.begin(), choices.end(), [&event] (const Triad& triad)
+        {
+            return triad.chord.rootPitchClass == event.chord.rootPitchClass
+                && triad.chord.quality == event.chord.quality;
+        });
         document.chords.push_back (event);
         cursor += slot;
         ++step;

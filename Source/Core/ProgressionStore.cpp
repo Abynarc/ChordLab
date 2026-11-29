@@ -21,18 +21,33 @@ GenerationFeedback ProgressionStore::generate (const GenerationSettings& setting
     if (avoidRepeat && generated && document.revision != 0)
     {
         auto adjusted = settings;
-        const auto sameHarmony = [this] (const ProgressionDocument& next)
+        const auto sameHarmony = [] (const ProgressionDocument& a, const ProgressionDocument& b)
         {
-            return next.chords.size() == document.chords.size()
-                && std::equal (next.chords.begin(), next.chords.end(), document.chords.begin(),
-                    [] (const ChordEvent& a, const ChordEvent& b)
-                    { return a.chord.rootPitchClass == b.chord.rootPitchClass && a.chord.quality == b.chord.quality; });
+            return a.chords.size() == b.chords.size()
+                && std::equal (a.chords.begin(), a.chords.end(), b.chords.begin(),
+                    [] (const ChordEvent& x, const ChordEvent& y)
+                    { return x.chord.rootPitchClass == y.chord.rootPitchClass && x.chord.quality == y.chord.quality; });
         };
-        for (int attempt = 0; attempt < 8 && sameHarmony (*generated.document); ++attempt)
+        const auto recency = [&] (const ProgressionDocument& next)
+        {
+            if (sameHarmony (next, document)) return 0;
+            int distance = 1;
+            for (auto it = undoHistory.rbegin(); it != undoHistory.rend() && distance < 8; ++it, ++distance)
+                if (sameHarmony (next, *it)) return distance;
+            return 8;
+        };
+        int bestDistance = recency (*generated.document);
+        for (int attempt = 0; attempt < 12 && bestDistance < 8; ++attempt)
         {
             ++adjusted.seed;
-            generated = generateProgression (adjusted, document.revision + 1, &document);
-            if (!generated) break;
+            auto candidate = generateProgression (adjusted, document.revision + 1, &document);
+            if (!candidate) break;
+            const int distance = recency (*candidate.document);
+            if (distance > bestDistance)
+            {
+                bestDistance = distance;
+                generated = std::move (candidate);
+            }
         }
     }
     if (!generated)

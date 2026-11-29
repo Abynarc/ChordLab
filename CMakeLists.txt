@@ -3,7 +3,7 @@ if(CMAKE_HOST_APPLE)
     set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "Target architecture (M1 and later)")
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS for the arm64 AU")
 endif()
-project(ChordLab VERSION 1.0.1 LANGUAGES C CXX)
+project(ChordLab VERSION 1.0.2 LANGUAGES C CXX)
 set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Threads REQUIRED)
 add_library(ChordLabCore STATIC
